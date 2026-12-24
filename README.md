@@ -8,6 +8,8 @@ A Windhawk mod that makes NetEase MailMaster use the installed hinted MiSans fon
 
 一个 **Windhawk mod**：邮箱大师每次启动时只在进程内存里修正三处渲染问题，让它使用系统安装的 hinted MiSans。官方 DLL、主题资源、快捷方式和启动项都保持原样；从任何方式启动都生效，官方更新后也无需重新打文件补丁。
 
+> 邮箱大师自带的“高清屏文字显示优化”开关实际是强制 Qt 使用 FreeType 的兼容选项，本 mod 会把开启时的 `freetype` 重定向为 `native`，关闭时官方默认路径也是 DirectWrite，两种状态都能正常使用。
+
 > 独立社区项目，不是网易或 Windhawk 官方产品。仓库已按 Windhawk 官方的单文件源码布局与元数据规范整理，但**尚未提交/合并进官方 `windhawk-mods` 目录**；通过 Windhawk 内置商店一键安装仅在官方收录后可用，当前认证状态见下文。
 >
 > v1.1.0 起名称统一为 **MailMaster Font Rendering**（ID / 仓库 `mailmaster-font-rendering`），替代早期技术化的 “MailMaster Hinted Font Hook” / `mailmaster-font-hook`。旧名仅保留在本仓库历史 Release 和迁移说明中。
