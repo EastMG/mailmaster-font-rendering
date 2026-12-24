@@ -6,8 +6,9 @@ this helper is only for a locally built/release ZIP when the mod is not listed y
 
 Current mod id: local@mailmaster-font-rendering
 This release also migrates the previous local id: local@mailmaster-font-hook
-It removes only those two named local mod entries and their files under
-C:\ProgramData\Windhawk\Engine\Mods\32. Close MailMaster before -Apply.
+It manages only those two named local mod entries and their files under
+C:\ProgramData\Windhawk\Engine\Mods\32 and C:\ProgramData\Windhawk\ModsSource.
+Close MailMaster before -Apply.
 #>
 [CmdletBinding()]
 param([switch]$Apply,[switch]$Uninstall)
@@ -16,11 +17,16 @@ $ErrorActionPreference = 'Stop'
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ModId = 'local@mailmaster-font-rendering'
 $LegacyModId = 'local@mailmaster-font-hook'
-$DllName = 'local@mailmaster-font-rendering_1.1.0_240003.dll'
+$DllName = 'local@mailmaster-font-rendering_1.1.1_240004.dll'
 $SourceDll = Join-Path $Here $DllName
+$SourceCodeName = 'mailmaster-font-rendering.wh.cpp'
+$SourceCode = Join-Path $Here $SourceCodeName
 $WindhawkData = 'C:\ProgramData\Windhawk'
 $TargetDir = Join-Path $WindhawkData 'Engine\Mods\32'
 $TargetDll = Join-Path $TargetDir $DllName
+$ModsSourceDir = Join-Path $WindhawkData 'ModsSource'
+$TargetSource = Join-Path $ModsSourceDir ($ModId + '.wh.cpp')
+$LegacySource = Join-Path $ModsSourceDir ($LegacyModId + '.wh.cpp')
 $RegSubKey = 'SOFTWARE\Windhawk\Engine\Mods\' + $ModId
 $LegacyRegSubKey = 'SOFTWARE\Windhawk\Engine\Mods\' + $LegacyModId
 $RegPsPath = 'HKLM:\' + $RegSubKey
@@ -32,6 +38,7 @@ Write-Output "Windhawk service: $((Get-Service -Name Windhawk -ErrorAction Silen
 Write-Output "Config key: $RegPsPath"
 Write-Output "Legacy key migrated/removed if present: $LegacyRegPsPath"
 Write-Output "DLL: $SourceDll -> $TargetDll"
+Write-Output "Source for Windhawk details/editor: $SourceCode -> $TargetSource"
 
 function Remove-KnownLocalMod {
     param([string]$SubKey)
@@ -62,11 +69,15 @@ if ($Uninstall) {
         try { Remove-Item -LiteralPath $component.FullName -Force; Write-Output "Removed DLL: $($component.Name)" }
         catch { Write-Output "Could not remove loaded DLL: $($component.FullName)" }
     }
+    foreach ($sourceFile in @($TargetSource, $LegacySource)) {
+        if (Test-Path -LiteralPath $sourceFile -PathType Leaf) { Remove-Item -LiteralPath $sourceFile -Force; Write-Output "Removed ModsSource: $(Split-Path -Leaf $sourceFile)" }
+    }
     Write-Output 'UNINSTALL COMPLETE. MailMaster files were never changed by this local mod.'
     exit 0
 }
 
 if (-not (Test-Path -LiteralPath $SourceDll -PathType Leaf)) { throw "Missing compiled mod DLL: $SourceDll" }
+if (-not (Test-Path -LiteralPath $SourceCode -PathType Leaf)) { throw "Missing mod source for Windhawk UI: $SourceCode" }
 if (-not (Test-Path -LiteralPath 'C:\Program Files\Windhawk\Engine\1.7.3\32\windhawk.dll')) { throw 'Windhawk 1.7.3 engine not found in expected location.' }
 if (-not $Apply) { Write-Output 'PREVIEW ONLY. Nothing changed. Close MailMaster, then add -Apply in elevated PowerShell 7 to install/migrate.'; exit 0 }
 if (-not $isAdmin) { throw '需要管理员权限来写 HKLM 和 ProgramData\Windhawk。未做任何更改。' }
@@ -76,6 +87,10 @@ Copy-Item -LiteralPath $SourceDll -Destination $TargetDll -Force
 $copiedHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $TargetDll).Hash
 $expected = (Get-FileHash -Algorithm SHA256 -LiteralPath $SourceDll).Hash
 if ($copiedHash -ne $expected) { throw 'DLL copy verification failed.' }
+New-Item -ItemType Directory -Path $ModsSourceDir -Force | Out-Null
+Copy-Item -LiteralPath $SourceCode -Destination $TargetSource -Force
+$copiedSourceHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $TargetSource).Hash
+if ($copiedSourceHash -ne (Get-FileHash -Algorithm SHA256 -LiteralPath $SourceCode).Hash) { throw 'ModsSource copy verification failed.' }
 $key = [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey($RegSubKey, $true)
 try {
     $key.SetValue('LibraryFileName', $DllName, [Microsoft.Win32.RegistryValueKind]::String)
@@ -86,14 +101,21 @@ try {
     $key.SetValue('Exclude', '', [Microsoft.Win32.RegistryValueKind]::String)
     $key.SetValue('ExcludeCustom', '', [Microsoft.Win32.RegistryValueKind]::String)
     $key.SetValue('Architecture', 'x86', [Microsoft.Win32.RegistryValueKind]::String)
-    $key.SetValue('Version', '1.1.0', [Microsoft.Win32.RegistryValueKind]::String)
+    $key.SetValue('Version', '1.1.1', [Microsoft.Win32.RegistryValueKind]::String)
     $key.SetValue('SettingsChangeTime', [int]([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() -band 0x7fffffff), [Microsoft.Win32.RegistryValueKind]::DWord)
 } finally { $key.Dispose() }
 Write-Output "Installed DLL sha256=$copiedHash"
+Write-Output "Installed Windhawk source sha256=$copiedSourceHash"
+$staleCurrentFiles = @(Get-ChildItem -LiteralPath $TargetDir -Filter 'local@mailmaster-font-rendering_*.dll' -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -ne $TargetDll })
+foreach ($component in $staleCurrentFiles) {
+    try { Remove-Item -LiteralPath $component.FullName -Force; Write-Output "Removed superseded DLL: $($component.Name)" }
+    catch { Write-Output "Superseded DLL remains orphaned and inactive: $($component.FullName)" }
+}
 if (Remove-KnownLocalMod -SubKey $LegacyRegSubKey) { Write-Output "Removed legacy registry key: $LegacyRegSubKey" }
 $legacyFiles = @(Get-ChildItem -LiteralPath $TargetDir -Filter 'local@mailmaster-font-hook_*.dll' -File -ErrorAction SilentlyContinue)
 foreach ($component in $legacyFiles) {
     try { Remove-Item -LiteralPath $component.FullName -Force; Write-Output "Removed legacy DLL: $($component.Name)" }
     catch { Write-Output "Legacy DLL remains orphaned and inactive: $($component.FullName)" }
 }
+if (Test-Path -LiteralPath $LegacySource -PathType Leaf) { Remove-Item -LiteralPath $LegacySource -Force; Write-Output 'Removed legacy ModsSource entry.' }
 Write-Output 'INSTALL COMPLETE. Start MailMaster by ANY normal method (official icon, Run, command line). Windhawk injects the new local mod at process creation.'

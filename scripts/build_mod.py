@@ -15,7 +15,7 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "mods" / "mailmaster-font-rendering.wh.cpp"
 OUT_DIR = ROOT / "build"
-OUT = OUT_DIR / "local@mailmaster-font-rendering_1.1.0_240003.dll"
+OUT = OUT_DIR / "local@mailmaster-font-rendering_1.1.1_240004.dll"
 
 
 def main() -> int:
@@ -34,7 +34,7 @@ def main() -> int:
         "-DWINVER=0x0A00", "-D_WIN32_WINNT=0x0A00", "-D_WIN32_IE=0x0A00",
         "-DNTDDI_VERSION=0x0A000008", "-D__USE_MINGW_ANSI_STDIO=0", "-DWH_MOD",
         '-DWH_MOD_ID=L"local@mailmaster-font-rendering"',
-        '-DWH_MOD_VERSION=L"1.1.0"',
+        '-DWH_MOD_VERSION=L"1.1.1"',
         str(lib),
         "-x", "c++", "-", "-include", "windhawk_api.h",
         "-target", "i686-w64-windows-gnu", "-Wl,--export-all-symbols",

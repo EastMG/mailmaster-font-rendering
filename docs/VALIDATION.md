@@ -1,8 +1,8 @@
-# Validation record — v1.0.0, v1.0.1 and v1.1.0
+# Validation record — v1.0.0 through v1.1.1
 
 Date: 2026-12-24 (Asia/Shanghai) · Windows 10.0.26340 · Windhawk 1.7.3.
 
-Runtime tests in sections 1–6 were performed on pristine MailMaster 5.7.5.1011 with the v1.0.0 source code. Section 7 records the real in-app official update to MailMaster 5.7.6.1003 and its successful runtime validation with the unchanged v1.0.0 binary. v1.0.1 changes submission metadata and documentation only; hook logic is unchanged. Section 8 records the v1.1.0 naming migration and the separate runtime check of the rebuilt mod under its new Windhawk id.
+Runtime tests in sections 1–6 were performed on pristine MailMaster 5.7.5.1011 with the v1.0.0 source code. Section 7 records the real in-app official update to MailMaster 5.7.6.1003 and its successful runtime validation with the unchanged v1.0.0 binary. v1.0.1 changes submission metadata and documentation only; hook logic is unchanged. Section 8 records the v1.1.0 naming migration and the separate runtime check of the rebuilt mod under its new Windhawk id. Section 9 records the v1.1.1 fix for Windhawk UI source metadata/readme and final re-validation.
 
 This is a technical record from the machine where the mod was developed. Paths with usernames and personal data are omitted. No screenshot, mailbox content, account data, or font binaries are part of this repository.
 
@@ -253,3 +253,64 @@ A read-only Frida probe of the new process recorded **219 draws, 0 errors**, all
 No `DHintN` or `Mail Display` requests. Fractional positions remained intact; for example unread `Steam`, 14 px weight 75, started at `[609, 156.484375, 622.78125, 631.921875, 644.828125, 657.328125]`. The visual UI, weights and layout matched the earlier successful v1.0.0 update test.
 
 The official `windhawk-mods` PR validator was run on the renamed canonical source `mods/mailmaster-font-rendering.wh.cpp` with author EastMG (GitHub id 49364679): **error_count=0, review_items=0**. This remains an automated static check, not upstream approval or listing.
+
+## 9. v1.1.1 — Windhawk local-mod UI metadata fix and final check
+
+### Symptom and root cause
+
+After the v1.1.0 id migration, opening the local mod in Windhawk 1.7.3 showed the raw id `mailmaster-font-rendering` twice and an empty details page with a truncated `ENOENT: no such file or directory, open 'C:\ProgramData\Windhawk...` notification. The mod still loaded and rendered correctly in MailMaster; this was an installation metadata-completeness bug.
+
+Official v1.7.3 sources inspected:
+
+- `ModsBrowserLocal.tsx` falls back to `mod.metadata?.name || modId.replace(/^local@/, '')` when installed metadata is unavailable.
+- `extension.ts` `getModSourceData` obtains metadata, readme and settings through `ModSourceUtils.getSource(modId)`.
+- `modSourceUtils.ts` stores/reads local sources as `C:\ProgramData\Windhawk\ModsSource\<modId>.wh.cpp`.
+
+The earlier hand-built installer copied only the compiled DLL to `Engine\Mods\32` and wrote registry values. It did not copy `.wh.cpp` to `ModsSource`, so the engine ran the mod but the UI's details/source reader failed. The canonical repo source existed only in the cloned GitHub checkout, not at Windhawk's expected local path.
+
+### Fix in v1.1.1
+
+- The release ZIP now includes `mailmaster-font-rendering.wh.cpp` beside the DLL.
+- `Install-WindhawkMod.ps1 -Apply` copies it to `C:\ProgramData\Windhawk\ModsSource\local@mailmaster-font-rendering.wh.cpp` and verifies its SHA-256.
+- The uninstaller removes both current and legacy `ModsSource` entries. The legacy migration removes `local@mailmaster-font-hook.wh.cpp` if a prior build created it.
+- The installer also removes superseded DLLs for the same local id, leaving only the registered `LibraryFileName`. Earlier v1.0.x ids and DLLs are likewise removed as legacy entries.
+
+The installer now requires the canonical source file beside it in the release ZIP root and fails clearly if it is missing. PowerShell parser checks report 0 syntax errors for both installer and uninstaller.
+
+### Final installed state on the development machine
+
+Elevated installation of v1.1.1 was run with MailMaster fully closed. Readback:
+
+```text
+HKLM\SOFTWARE\Windhawk\Engine\Mods\local@mailmaster-font-rendering
+  LibraryFileName = local@mailmaster-font-rendering_1.1.1_240004.dll
+  Version = 1.1.1, Include = mailmaster.exe, Architecture = x86, Disabled = 0
+
+C:\ProgramData\Windhawk\Engine\Mods\32\local@mailmaster-font-rendering_*.dll
+  exactly one: local@mailmaster-font-rendering_1.1.1_240004.dll (15,360 bytes)
+  SHA-256 E95A55215E775F9E1F531E1D1116A92D73744FDA06A5E6B409F1BE3894E866D3
+
+C:\ProgramData\Windhawk\ModsSource\local@mailmaster-font-rendering.wh.cpp
+  15,699 bytes
+  SHA-256 0CC3748FFFF5C5E7E6CFFF6E0DD8AE6A31D734ECDB80752B7F42AA94C626E2C2
+  identical to repo/mods/mailmaster-font-rendering.wh.cpp at the installed revision
+
+legacy id / old local@mailmaster-font-hook DLL / old ModsSource -> absent
+```
+
+Windhawk's installed-mods page was then inspected. The first card showed the friendly title **MailMaster Font Rendering**, the description beginning “Improves MailMaster text rendering with the installed hinted MiSans fonts and Qt's native DirectWrite path…”, and the enabled switch. It no longer fell back to the raw id or blank presentation. The ModsSource file now exists at the exact path read by `ModDetails`; its metadata block parses under the official validator. (The UI host runs at a different integrity level, so automated interaction was limited to screenshots; the source-read precondition and rendered catalog card were verified.)
+
+### Rebuilt binary and final runtime evidence
+
+v1.1.1 DLL SHA-256: `E95A55215E775F9E1F531E1D1116A92D73744FDA06A5E6B409F1BE3894E866D3`; x86, same exports/imports as v1.1.0. Its `.text` section is byte-identical to runtime-tested v1.1.0 (`6ba3dba7dd48000c2fb641058ec502335e2ea24ae102eb32d107a31d0d75868e`); only version/metadata-bearing `.rdata` and timestamp differ.
+
+MailMaster 5.7.6.1003 was again launched directly from the official root `Application\mailmaster.exe --auto-run` with only v1.1.1 installed. Final log PID `88656`:
+
+```text
+2026-12-24 08:50:19.830 [88656] INIT uid main process
+2026-12-24 08:50:19.876 [88656] MASTERCORE PATCHED ... RVA 0x130f220 ... elapsed=47 ms
+2026-12-24 08:50:19.904 [88656] THEME PATCHED ... candidates=1 elapsed=79 ms
+2026-12-24 08:50:20.360 [88656] QWINDOWS PATCHED: directwrite mode 5 ... base=5FEE0000 size=1236992
+```
+
+Readback from PID `88656`: `native` engine string, qwindows opcode/immediate `0A`/`05`, and the padded `Microsoft YaHei UI` CSS. Disk hashes for all three files in `5.7.6.1003` still matched the official updated versions in section 7. Official `pr_validation.py` on final v1.1.1 canonical source: **error_count=0, review_items=0**.

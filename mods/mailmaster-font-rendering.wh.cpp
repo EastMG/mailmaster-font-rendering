@@ -2,7 +2,7 @@
 // @id              mailmaster-font-rendering
 // @name            MailMaster Font Rendering
 // @description     Improves MailMaster text rendering with the installed hinted MiSans fonts and Qt's native DirectWrite path, without changing its files.
-// @version         1.1.0
+// @version         1.1.1
 // @author          EastMG
 // @github          https://github.com/EastMG
 // @license         MIT
