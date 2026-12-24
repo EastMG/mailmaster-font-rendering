@@ -1,8 +1,8 @@
-# Validation record — v1.0.0 and v1.0.1
+# Validation record — v1.0.0, v1.0.1 and v1.1.0
 
 Date: 2026-12-24 (Asia/Shanghai) · Windows 10.0.26340 · Windhawk 1.7.3.
 
-Runtime tests in sections 1–6 were performed on pristine MailMaster 5.7.5.1011 with the v1.0.0 source code. Section 7 records the real in-app official update to MailMaster 5.7.6.1003 and its successful runtime validation with the unchanged v1.0.0 binary. v1.0.1 changes submission metadata and documentation only; hook logic is unchanged.
+Runtime tests in sections 1–6 were performed on pristine MailMaster 5.7.5.1011 with the v1.0.0 source code. Section 7 records the real in-app official update to MailMaster 5.7.6.1003 and its successful runtime validation with the unchanged v1.0.0 binary. v1.0.1 changes submission metadata and documentation only; hook logic is unchanged. Section 8 records the v1.1.0 naming migration and the separate runtime check of the rebuilt mod under its new Windhawk id.
 
 This is a technical record from the machine where the mod was developed. Paths with usernames and personal data are omitted. No screenshot, mailbox content, account data, or font binaries are part of this repository.
 
@@ -188,3 +188,68 @@ same .data / .eh_fram / .tls / .reloc sections as well
 Only `.rdata` (embedded Windhawk metadata/readme/version), the PE timestamp and file hashes differ. Therefore the runtime evidence above applies to the same machine code shipped in v1.0.1; the rebuilt artifact was compile/PE-audited and not separately hot-swapped into the local Windhawk installation.
 
 The official upstream `windhawk-mods` PR validator was run on `mods/mailmaster-font-hook.wh.cpp` with author EastMG (GitHub id 49364679): **error_count=0, review_items=0**. This is the automated static validation only, not an upstream acceptance or human review.
+
+## 8. Rename migration and runtime test of v1.1.0
+
+The project was renamed from **MailMaster Hinted Font Hook** (`mailmaster-font-hook`, versions 1.0.x) to **MailMaster Font Rendering** (`mailmaster-font-rendering`) so its public title describes the visible feature rather than font-production or hooking implementation details. Version `1.1.0` contains the new id, embedded readme, user-facing name and diagnostic filename.
+
+### Build and local Windhawk migration
+
+Canonical source: `mods/mailmaster-font-rendering.wh.cpp`.
+
+Built x86 DLL: `local@mailmaster-font-rendering_1.1.0_240003.dll`, 15,360 bytes, SHA-256 `11CFDD082D8C3CB60EB7A6464E37CCCA5A22019EFAA72C8306D16BB929EAC7A6`. PE exports `Wh_ModInit` / `Wh_ModUninit`; imports `KERNEL32.dll` and `msvcrt.dll`.
+
+MailMaster was fully exited and the v1.1.0 `Install-WindhawkMod.ps1 -Apply` migration helper ran elevated. Post-migration readback:
+
+```text
+HKLM\SOFTWARE\Windhawk\Engine\Mods\local@mailmaster-font-rendering
+  LibraryFileName = local@mailmaster-font-rendering_1.1.0_240003.dll
+  Include = mailmaster.exe
+  Architecture = x86
+  Disabled = 0
+  Version = 1.1.0
+
+HKLM\SOFTWARE\Windhawk\Engine\Mods\local@mailmaster-font-hook -> absent
+C:\ProgramData\Windhawk\Engine\Mods\32\local@mailmaster-font-hook_*.dll -> none
+C:\ProgramData\Windhawk\Engine\Mods\32\local@mailmaster-font-rendering_1.1.0_240003.dll -> SHA-256 11CFDD08...EAC7A6
+```
+
+Only the new id's DLL existed in Windhawk's Mods\32 directory. The old diagnostic log was removed before restart; no old log was recreated.
+
+### Fresh official launch with new id
+
+MailMaster 5.7.6.1003 was started directly from the official root `Application\mailmaster.exe --auto-run`; no launcher or wrapper was used. The new log `%TEMP%\MailMasterFontRendering.log` contained:
+
+```text
+2026-12-24 08:24:58.875 [45424] INIT uid main process
+2026-12-24 08:24:58.875 [45424] DllNotification register status=0x0 cookie=00F420F8
+2026-12-24 08:24:58.875 [45424] ThemeWatcher thread=0000020C
+2026-12-24 08:24:58.969 [45424] MASTERCORE PATCHED: windows:fontengine=freetype -> native at RVA 0x130f220 (base=63490000, elapsed=94 ms)
+2026-12-24 08:24:58.999 [45424] THEME PATCHED in-memory RCC declaration at 03B12FB5; candidates=1 elapsed=125 ms
+2026-12-24 08:24:59.461 [45424] QWINDOWS PATCHED: directwrite mode 5 at 60BB0B00 (opcode) / 60BB0B0C (immediate); base=60B50000 size=1236992
+```
+
+Reading memory from PID `45424` through `ReadProcessMemory` confirmed:
+
+```text
+mastercore base+0x130f220: windows:fontengine=native\0\0\0QT_QPA_PLATF...
+qwindows base+0x60af9: ... 74 0a ... ba 05 00 00 00 ...
+opcode=0x0a immediate=0x05
+RCC heap 0x03B12FB5: font-family: "Microsoft YaHei UI";      \r\n    outl...
+```
+
+The three files in `5.7.6.1003` on disk still had the official updated hashes recorded in section 7. The app rendered the inbox normally in a 1881×996 restored window.
+
+### Glyph rendering with the renamed artifact
+
+A read-only Frida probe of the new process recorded **219 draws, 0 errors**, all DirectWrite engine type `8` and family `Microsoft YaHei UI`:
+
+| Qt weight | Pixel sizes observed |
+|---:|---|
+| 50 | 11, 12, 13, 14 |
+| 75 | 13, 14 |
+| 87 | 16 |
+
+No `DHintN` or `Mail Display` requests. Fractional positions remained intact; for example unread `Steam`, 14 px weight 75, started at `[609, 156.484375, 622.78125, 631.921875, 644.828125, 657.328125]`. The visual UI, weights and layout matched the earlier successful v1.0.0 update test.
+
+The official `windhawk-mods` PR validator was run on the renamed canonical source `mods/mailmaster-font-rendering.wh.cpp` with author EastMG (GitHub id 49364679): **error_count=0, review_items=0**. This remains an automated static check, not upstream approval or listing.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0 — 2026-12-24
+
+- Renamed the product from **MailMaster Hinted Font Hook** to **MailMaster Font Rendering**, with public id `mailmaster-font-rendering`. The old name exposed implementation details (`Hinted`, `Hook`) rather than the user-visible text-rendering improvement.
+- Moved canonical source to `mods/mailmaster-font-rendering.wh.cpp`, updated Windhawk metadata, documentation URLs, diagnostic log name and package naming.
+- Local installer now removes the earlier `local@mailmaster-font-hook` Windhawk entry and its DLL files before the new id takes over. Close MailMaster first. Hook logic is unchanged from 1.0.0/1.0.1.
+
 ## 1.0.1 — 2026-12-24
 
 - Verified the unchanged v1.0.0 hook across the official in-app update from MailMaster 5.7.5.1011 to 5.7.6.1003, including actual DirectWrite glyph draws in the new UI.

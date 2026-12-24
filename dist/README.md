@@ -1,4 +1,4 @@
-# MailMaster Hinted Font Hook
+# MailMaster Font Rendering
 
 [![Windhawk](https://img.shields.io/badge/Windhawk-1.7.3%2B-6f42c1)](https://windhawk.net/)
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)](#requirements)
@@ -9,6 +9,8 @@ A Windhawk mod that makes NetEase MailMaster use the installed hinted MiSans fon
 一个 **Windhawk mod**：邮箱大师每次启动时只在进程内存里修正三处渲染问题，让它使用系统安装的 hinted MiSans。官方 DLL、主题资源、快捷方式和启动项都保持原样；从任何方式启动都生效，官方更新后也无需重新打文件补丁。
 
 > 独立社区项目，不是网易或 Windhawk 官方产品。仓库已按 Windhawk 官方的单文件源码布局与元数据规范整理，但**尚未提交/合并进官方 `windhawk-mods` 目录**；通过 Windhawk 内置商店一键安装仅在官方收录后可用，当前认证状态见下文。
+>
+> v1.1.0 起名称统一为 **MailMaster Font Rendering**（ID / 仓库 `mailmaster-font-rendering`），替代早期技术化的 “MailMaster Hinted Font Hook” / `mailmaster-font-hook`。旧名仅保留在本仓库历史 Release 和迁移说明中。
 
 ## Why this exists
 
@@ -50,7 +52,7 @@ The mod source declares `@architecture x86`, matching MailMaster's 32-bit UI and
 
 ### Official catalog route (not yet available)
 
-This repository is laid out for upstream submission: the canonical mod is the single file [mods/mailmaster-font-hook.wh.cpp](mods/mailmaster-font-hook.wh.cpp), with a unique lowercase/hyphen id, matching `@github` author, explicit `@license MIT`, explicit `@architecture x86`, and a user-facing embedded Windhawk README.
+This repository is laid out for upstream submission: the canonical mod is the single file [mods/mailmaster-font-rendering.wh.cpp](mods/mailmaster-font-rendering.wh.cpp), with a unique lowercase/hyphen id, matching `@github` author, explicit `@license MIT`, explicit `@architecture x86`, and a user-facing embedded Windhawk README.
 
 Windhawk's official catalog is fed from [ramensoftware/windhawk-mods](https://github.com/ramensoftware/windhawk-mods). A new mod is submitted as a PR containing only `mods/<mod-id>.wh.cpp`; upstream performs automated validation plus AI/human review. **This mod has not been submitted or accepted there yet, so it is not installable from Windhawk's catalog as an official listing.** Once/if accepted, normal installation is the standard Windhawk **Install mod** button.
 
@@ -65,13 +67,13 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\Install-WindhawkMod.ps1 -Apply
 Omit `-Apply` for a read-only preview. The helper writes only a local Windhawk mod entry:
 
 1. copies the DLL to `C:\ProgramData\Windhawk\Engine\Mods\32\`;
-2. registers `HKLM\SOFTWARE\Windhawk\Engine\Mods\local@mailmaster-font-hook` with `LibraryFileName`, `Include=mailmaster.exe`, `Architecture=x86`, `Version=1.0.1`.
+2. registers `HKLM\SOFTWARE\Windhawk\Engine\Mods\local@mailmaster-font-rendering` with `LibraryFileName`, `Include=mailmaster.exe`, `Architecture=x86`, `Version=1.1.0`.
 
 This is a local developer fallback, equivalent to loading a custom local mod, **not** Windhawk's official catalog installer. It requires elevation because Windhawk stores local mods under ProgramData/HKLM. The mod does not alter MailMaster's own files or registry.
 
-After installation, fully exit MailMaster and launch it by any ordinary method. No launcher, shortcut edit, Run edit, or wrapper is involved. Disable/remove the mod through Windhawk if the official catalog listing becomes available and you prefer that managed installation.
+Close MailMaster completely (including tray) before running the installer. On a machine with the earlier v1.0.x local mod, the helper also removes the old `local@mailmaster-font-hook` Windhawk entry and its DLLs, so the renamed mod does not run alongside the old one. Then launch MailMaster by any ordinary method. No launcher, shortcut edit, Run edit, or wrapper is involved. Disable/remove the mod through Windhawk if the official catalog listing becomes available and you prefer that managed installation.
 
-To inspect local behavior, see `%TEMP%\MailMasterFontHook.log`. A successful fresh start contains lines like these for that PID:
+To inspect local behavior, see `%TEMP%\MailMasterFontRendering.log`. A successful fresh start contains lines like these for that PID:
 
 ```text
 INIT uid main process
@@ -121,6 +123,10 @@ New `mastercore.dll` moved from RVA `0x1308200` to `0x130f220`; the runtime patt
 
 Frida recorded **184 actual glyph draws** in the updated inbox view, zero errors: all DirectWrite engine type 8, all requested family `Microsoft YaHei UI`, weights 50/75/87 at 11–16 px, fractional x positions preserved, and no dedicated `DHintN`/`Mail Display` font requests. New UI layout rendered normally.
 
+### Renamed v1.1.0 artifact re-test on the updated version
+
+After renaming, v1.1.0 was built from the official-layout source, installed under the new local Windhawk id, and MailMaster 5.7.6.1003 was restarted from the official root executable. The old id was absent, the old DLL was removed, and `%TEMP%\MailMasterFontRendering.log` showed all three patches from the new artifact (`mastercore.dll` RVA `0x130f220` at 94ms, theme at 125ms, qwindows at 586ms after init). Direct memory readback again confirmed `native`, `0A`/`05` and the repaired CSS while the updated official files stayed unchanged. Frida recorded **219 glyph draws, 0 errors**, all DirectWrite type 8, family `Microsoft YaHei UI`, weights 50/75/87 with fractional positions. The new name is therefore validated on the actual shipped DLL, not only on its predecessor.
+
 ### Earlier verification on 5.7.5.1011
 
 Fresh start of the pristine official 5.7.5.1011 files with v1.0.0: hook patched at RVA `0x1308200`; Frida recorded 295 type-8 glyph draws, all `Microsoft YaHei UI`, weights 50/75/87. Official disk hashes were `mastercore.dll BB024C42…C84FE2`, `qwindows.dll 4D1EAF41…CFE19B`, `default.rcc 9AC79473…4736B14` (full hashes in validation record).
@@ -139,7 +145,7 @@ Full technical evidence: [docs/VALIDATION.md](docs/VALIDATION.md).
 ## Repository layout and Windhawk metadata
 
 ```text
-mods/mailmaster-font-hook.wh.cpp   canonical mod source (official upstream layout)
+mods/mailmaster-font-rendering.wh.cpp   canonical mod source (official upstream layout)
 docs/VALIDATION.md                 test evidence for both MailMaster versions
 scripts/build_mod.py               builds with installed Windhawk 1.7.3 toolchain
 dist/                              optional local-install ZIP for pre-catalog testing
@@ -149,8 +155,9 @@ CHANGELOG.md, LICENSE, README.md
 Source metadata uses the official Windhawk keys:
 
 ```text
-@id            mailmaster-font-hook          unique, [a-z0-9-]
-@version       1.0.1
+@id            mailmaster-font-rendering     unique, [a-z0-9-]
+@name          MailMaster Font Rendering
+@version       1.1.0
 @author        EastMG
 @github        https://github.com/EastMG    matches account/profile
 @license       MIT
@@ -158,7 +165,9 @@ Source metadata uses the official Windhawk keys:
 @architecture  x86
 ```
 
-The older `@homepage` value that pointed at the GitHub repository was removed because Windhawk defines `@homepage` as the author's website. The canonical source moved from the repository root to `mods/mailmaster-font-hook.wh.cpp` to match upstream submission layout. User-facing documentation from this file is also in the `// ==WindhawkModReadme==` block inside the `.wh.cpp`, which is what Windhawk displays.
+The older `@homepage` value that pointed at the GitHub repository was removed because Windhawk defines `@homepage` as the author's website. The canonical source moved from the repository root to `mods/mailmaster-font-rendering.wh.cpp` to match upstream submission layout. User-facing documentation from this file is also in the `// ==WindhawkModReadme==` block inside the `.wh.cpp`, which is what Windhawk displays.
+
+Names follow the official catalog's predominant style: a concise Title Case feature name (3–4 words) and a matching functional kebab-case id. “Hinted” was removed because the mod does not hint fonts — it uses already-hinted fonts installed system-wide. “Hook” was removed from the product name because it describes implementation, not the visible text-rendering improvement; only historical versions and the legacy-ID migration constant retain the old spelling.
 
 ## Build from source
 
@@ -168,12 +177,12 @@ From the repository root on Windows with Windhawk 1.7.3 installed at its default
 python .\scripts\build_mod.py
 ```
 
-It uses Windhawk's bundled `Compiler\bin\clang++.exe` and `Engine\1.7.3\32\windhawk.lib`, producing `build\local@mailmaster-font-hook_1.0.1_240002.dll`. Python 3 standard library only. The local build id uses Windhawk's reserved `local@` namespace; an upstream catalog build is compiled by upstream with the public mod id. Binary hashes may differ across rebuilds due to embedded build metadata; the source behavior is unchanged. `dist\SHA256SUMS.txt` records the release artifact hashes.
+It uses Windhawk's bundled `Compiler\bin\clang++.exe` and `Engine\1.7.3\32\windhawk.lib`, producing `build\local@mailmaster-font-rendering_1.1.0_240003.dll`. Python 3 standard library only. The local build id uses Windhawk's reserved `local@` namespace; an upstream catalog build is compiled by upstream with the public mod id. Binary hashes may differ across rebuilds due to embedded build metadata; the source behavior is unchanged. `dist\SHA256SUMS.txt` records the release artifact hashes.
 
 ## Privacy and scope
 
 - No network access, telemetry, analytics, credential access, or remote code.
-- Reads/writes only the MailMaster UI process memory and an optional `%TEMP%\MailMasterFontHook.log`.
+- Reads/writes only the MailMaster UI process memory and an optional `%TEMP%\MailMasterFontRendering.log`.
 - No changes to MailMaster files, shortcuts, Run entries, services, drivers, scheduled tasks, or fonts.
 - Windhawk is a system-wide resident hook host installed and managed separately by the user.
 - The local fallback installer requires admin only to write Windhawk's protected program-data DLL and HKLM configuration.

@@ -1,8 +1,8 @@
 // ==WindhawkMod==
-// @id              mailmaster-font-hook
-// @name            MailMaster Hinted Font Hook
-// @description     Makes MailMaster use the installed hinted MiSans through Qt's native DirectWrite path, without modifying its files.
-// @version         1.0.1
+// @id              mailmaster-font-rendering
+// @name            MailMaster Font Rendering
+// @description     Improves MailMaster text rendering with the installed hinted MiSans fonts and Qt's native DirectWrite path, without changing its files.
+// @version         1.1.0
 // @author          EastMG
 // @github          https://github.com/EastMG
 // @license         MIT
@@ -13,7 +13,7 @@
 
 // ==WindhawkModReadme==
 /*
-# MailMaster Hinted Font Hook
+# MailMaster Font Rendering
 
 Memory-only font rendering correction for 32-bit NetEase MailMaster on Windows.
 It makes the app use the hinted MiSans fonts that you installed system-wide,
@@ -48,12 +48,12 @@ helper processes are skipped.
 
 If a future MailMaster update changes the Qt engine branches or theme data, the
 affected patch is skipped safely and a diagnostic log is written to
-`%TEMP%\MailMasterFontHook.log`. A mod update may then be needed.
+`%TEMP%\MailMasterFontRendering.log`. A mod update may then be needed.
 
 There are no mod settings. After disabling or removing the mod, restart
 MailMaster to return the process to its original in-memory state.
 
-Source, design notes and validation: https://github.com/EastMG/mailmaster-font-hook
+Source, design notes and validation: https://github.com/EastMG/mailmaster-font-rendering
 */
 // ==/WindhawkModReadme==
 
@@ -82,7 +82,7 @@ static void InitLogPath() {
     DWORD n = GetTempPathW(MAX_PATH, temp);
     if (n > 0 && n + 34 < MAX_PATH) {
         wcscpy_s(g_logPath, temp);
-        wcscat_s(g_logPath, L"MailMasterFontHook.log");
+        wcscat_s(g_logPath, L"MailMasterFontRendering.log");
     }
 }
 
