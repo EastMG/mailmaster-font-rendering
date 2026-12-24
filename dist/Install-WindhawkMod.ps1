@@ -1,6 +1,8 @@
 #requires -Version 7.0
 <#
-Install/uninstall the local MailMaster Hinted Font Hook mod in Windhawk 1.7.3+.
+Developer/local-install helper for MailMaster Hinted Font Hook in Windhawk 1.7.3+.
+Official catalog distribution is through Windhawk's mod browser after upstream review;
+this helper is only for a locally built/release ZIP when the mod is not listed yet.
 Default is preview. -Apply requires elevated PowerShell 7.
 Only adds/removes Windhawk config key:
   HKLM\SOFTWARE\Windhawk\Engine\Mods\local@mailmaster-font-hook
@@ -12,7 +14,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ModId = 'local@mailmaster-font-hook'
-$DllName = 'local@mailmaster-font-hook_1.0.0_240001.dll'
+$DllName = 'local@mailmaster-font-hook_1.0.1_240002.dll'
 $SourceDll = Join-Path $Here $DllName
 $WindhawkData = 'C:\ProgramData\Windhawk'
 $TargetDir = Join-Path $WindhawkData 'Engine\Mods\32'
@@ -59,7 +61,7 @@ try {
     $key.SetValue('Exclude', '', [Microsoft.Win32.RegistryValueKind]::String)
     $key.SetValue('ExcludeCustom', '', [Microsoft.Win32.RegistryValueKind]::String)
     $key.SetValue('Architecture', 'x86', [Microsoft.Win32.RegistryValueKind]::String)
-    $key.SetValue('Version', '1.0.0', [Microsoft.Win32.RegistryValueKind]::String)
+    $key.SetValue('Version', '1.0.1', [Microsoft.Win32.RegistryValueKind]::String)
     $key.SetValue('SettingsChangeTime', [int]([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() -band 0x7fffffff), [Microsoft.Win32.RegistryValueKind]::DWord)
 } finally { $key.Dispose() }
 Write-Output "Installed DLL sha256=$copiedHash"

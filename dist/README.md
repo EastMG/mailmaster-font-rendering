@@ -4,11 +4,11 @@
 [![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)](#requirements)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-A local **Windhawk mod** that makes NetEase MailMaster use the installed hinted MiSans font through Qt's native DirectWrite path — without touching a single MailMaster file, shortcut, or startup entry.
+A Windhawk mod that makes NetEase MailMaster use the installed hinted MiSans font through Qt's native DirectWrite path — without touching a single MailMaster file, shortcut, or startup entry.
 
-一个给 **网易邮箱大师** 用的 Windhawk 本地 mod：每次进程启动时只在内存中修正三处渲染问题，让邮箱大师使用系统里安装的 hinted MiSans。官方 DLL、主题资源保持原样，更新可覆盖它们；从任何方式启动都生效，不需要启动器，也不需要每次重新打文件补丁。
+一个 **Windhawk mod**：邮箱大师每次启动时只在进程内存里修正三处渲染问题，让它使用系统安装的 hinted MiSans。官方 DLL、主题资源、快捷方式和启动项都保持原样；从任何方式启动都生效，官方更新后也无需重新打文件补丁。
 
-> 非网易、非 Windhawk 官方项目。仅在 Windows 上针对网易邮箱大师 5.7.5.1011（32 位 Qt 5.15.2）真机验证。
+> 独立社区项目，不是网易或 Windhawk 官方产品。仓库已按 Windhawk 官方的单文件源码布局与元数据规范整理，但**尚未提交/合并进官方 `windhawk-mods` 目录**；通过 Windhawk 内置商店一键安装仅在官方收录后可用，当前认证状态见下文。
 
 ## Why this exists
 
@@ -16,116 +16,168 @@ MailMaster's 32-bit UI bundles an old Qt 5 build with awkward Chinese text rende
 
 - it forces Qt's bundled FreeType engine, which loses subpixel glyph positioning;
 - `qwindows.dll` defaults to a sharper, rougher DirectWrite antialias mode;
-- its theme passes the malformed family string `"Microsoft YaHei, NSimSun"` as one family, so regular/bold fallback is wrong.
+- its theme passes the malformed family string `"Microsoft YaHei, NSimSun"` as one family, so regular/bold face selection is wrong.
 
-File-patching these three things works only until the next official update replaces the files, and a launcher wrapper interferes with how the app is started. This mod instead hooks the process at load time through Windhawk. Windhawk lives outside MailMaster, injects into every new `mailmaster.exe`, and the changes exist only in that process's memory.
+File-patching these three things only works until an official update replaces the files; a launcher wrapper interferes with how the app is started. This mod instead lets Windhawk inject into every new `mailmaster.exe` process, then applies the changes in that process's memory. Nothing in the installation directory is changed.
 
 ## What it changes (memory only)
 
-| Target | In-memory change | Fresh-start timing observed |
-|---|---|---:|
-| `mastercore.dll` | `windows:fontengine=freetype` → equal-length `windows:fontengine=native\0\0` | ~78 ms |
-| `qwindows.dll` | Two DirectWrite mode branches: opcode `11 → 0A`, immediate `02 → 05`, selecting `NATURAL_SYMMETRIC` (mode 5) | ~611 ms |
-| Loaded RCC buffer for `res/themes/default.rcc` | `font-family: "Microsoft YaHei, NSimSun";` → `font-family: "Microsoft YaHei UI";` plus six padding spaces (same length, same CSS weight) | ~109 ms |
+| Target | In-memory change |
+|---|---|
+| `mastercore.dll` | `windows:fontengine=freetype` → equal-length `windows:fontengine=native\0\0` |
+| `qwindows.dll` | Two DirectWrite mode branches: opcode `11 → 0A`, immediate `02 → 05`, selecting `NATURAL_SYMMETRIC` (mode 5) |
+| Loaded RCC buffer for `res/themes/default.rcc` | `font-family: "Microsoft YaHei, NSimSun";` → `font-family: "Microsoft YaHei UI";` plus six padding spaces (same 40-byte length, same CSS weight) |
 
 How it stays safe and update-friendly:
 
 - `mastercore.dll` is searched across its mapped image for the unique original string; no file offset is hardcoded.
-- `qwindows.dll` is matched by a 37-byte instruction signature that excludes relocated IAT addresses. Both branches must have the expected original bytes before anything is written.
-- The theme is patched only when exactly one original declaration is found in a writable ~8 MiB RCC allocation; the surrounding binary resource is never rebuilt.
+- `qwindows.dll` is matched by a 37-byte instruction signature that excludes relocated IAT addresses. Both branches must contain the expected original bytes before anything is written.
+- The theme is patched only when the original declaration is found in the writable ~8 MiB RCC allocation; the resource structure is never rebuilt or saved.
 - Wrong counts, changed bytes or missing modules are logged as unsupported and skipped — the mod does not write to unrecognized memory.
 - On process exit all changes disappear. There is no on-disk patch state to clean up.
 
-The mod installs a loader DLL-notification callback and one short-lived watcher thread. The watcher exits as soon as it patches the RCC buffer (about 0.1 s in testing). It is not a background service or polling daemon; Windhawk itself is the only resident host.
+The mod registers a loader DLL-notification callback and one short-lived watcher thread. The watcher exits as soon as it patches the RCC buffer (roughly 0.1–1.9 s during cold/update-relaunch startup in testing). It is not a service or polling daemon; Windhawk itself is the only resident host.
 
 ## Requirements
 
-- Windows 10/11 x64
+- Windows 10/11 x64, 32-bit MailMaster UI (`mailmaster.exe`)
 - [Windhawk](https://windhawk.net/) **1.7.3 or newer**, installed and its service running
-- NetEase MailMaster 32-bit (`mailmaster.exe`)
-- The system-level **hinted MiSans font replacement already installed**. This repository does **not** include fonts and does not modify fonts. The mod only tells MailMaster to use `Microsoft YaHei UI`; if that family is still stock Microsoft YaHei, you get the improved spacing but not MiSans.
+- The system-level **hinted MiSans font replacement already installed**. This repository does **not** include fonts and does not modify fonts. The mod requests `Microsoft YaHei UI`; if that family is still stock Microsoft YaHei, spacing improves but the glyphs are not MiSans.
 
-The prebuilt `dist/local@mailmaster-font-hook_1.0.0_240001.dll` targets the 32-bit Windhawk engine (`i686-w64-windows-gnu`). MailMaster's main UI process is 32-bit even on 64-bit Windows.
+The mod source declares `@architecture x86`, matching MailMaster's 32-bit UI and the released x86 DLL built with Windhawk's bundled toolchain.
 
-## Install
+## Official Windhawk status and installation
 
-Download the latest release ZIP (or use the checked-in `dist/` files), then from an **elevated PowerShell 7** in the package directory:
+### Official catalog route (not yet available)
+
+This repository is laid out for upstream submission: the canonical mod is the single file [mods/mailmaster-font-hook.wh.cpp](mods/mailmaster-font-hook.wh.cpp), with a unique lowercase/hyphen id, matching `@github` author, explicit `@license MIT`, explicit `@architecture x86`, and a user-facing embedded Windhawk README.
+
+Windhawk's official catalog is fed from [ramensoftware/windhawk-mods](https://github.com/ramensoftware/windhawk-mods). A new mod is submitted as a PR containing only `mods/<mod-id>.wh.cpp`; upstream performs automated validation plus AI/human review. **This mod has not been submitted or accepted there yet, so it is not installable from Windhawk's catalog as an official listing.** Once/if accepted, normal installation is the standard Windhawk **Install mod** button.
+
+### Developer/local fallback for the pre-release ZIP
+
+Until an upstream listing exists, the GitHub Release ZIP contains a prebuilt 32-bit DLL and manual local-install helper. Extract it and run from elevated PowerShell 7:
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\Install-WindhawkMod.ps1 -Apply
 ```
 
-Preview first (read-only) without `-Apply`. The script only:
+Omit `-Apply` for a read-only preview. The helper writes only a local Windhawk mod entry:
 
-1. copies the 15,360-byte DLL to `C:\ProgramData\Windhawk\Engine\Mods\32\`;
-2. writes the local Windhawk mod key
-   `HKLM\SOFTWARE\Windhawk\Engine\Mods\local@mailmaster-font-hook`.
+1. copies the DLL to `C:\ProgramData\Windhawk\Engine\Mods\32\`;
+2. registers `HKLM\SOFTWARE\Windhawk\Engine\Mods\local@mailmaster-font-hook` with `LibraryFileName`, `Include=mailmaster.exe`, `Architecture=x86`, `Version=1.0.1`.
 
-Windhawk picks it up immediately for new processes. Fully exit MailMaster (including tray) and launch it again using whichever normal method you like: desktop shortcut, Start menu, HKCU Run, command line, or updater. The normal launchers and Run entry stay completely untouched.
+This is a local developer fallback, equivalent to loading a custom local mod, **not** Windhawk's official catalog installer. It requires elevation because Windhawk stores local mods under ProgramData/HKLM. The mod does not alter MailMaster's own files or registry.
 
-To verify locally, check `%TEMP%\MailMasterFontHook.log`. A successful fresh start looks like:
+After installation, fully exit MailMaster and launch it by any ordinary method. No launcher, shortcut edit, Run edit, or wrapper is involved. Disable/remove the mod through Windhawk if the official catalog listing becomes available and you prefer that managed installation.
+
+To inspect local behavior, see `%TEMP%\MailMasterFontHook.log`. A successful fresh start contains lines like these for that PID:
 
 ```text
-... [67528] INIT uid main process
-... [67528] DllNotification register status=0x0 ...
-... [67528] MASTERCORE PATCHED ... native ... at RVA 0x1308200 ... elapsed=78 ms
-... [67528] THEME PATCHED in-memory RCC declaration at ... elapsed=109 ms
-... [67528] QWINDOWS PATCHED: directwrite mode 5 ... base=... size=1236992
+INIT uid main process
+DllNotification register status=0x0 ...
+MASTERCORE PATCHED: windows:fontengine=freetype -> native at RVA ... elapsed=... ms
+THEME PATCHED in-memory RCC declaration at ... candidates=1 ...
+QWINDOWS PATCHED: directwrite mode 5 at ... size=1236992
 ```
 
-PIDs and addresses vary per process. Only the main UI process is touched; helper processes launched with `--type=...` make `Wh_ModInit` return without installing anything.
+Only the main UI process is modified. Worker processes launched with `--type=...` return early from `Wh_ModInit` without installing a callback or thread.
 
-## Uninstall
+## Uninstall the local build
 
-With MailMaster closed, from elevated PowerShell 7:
+With MailMaster closed, from elevated PowerShell 7 in the extracted package directory:
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\Uninstall-WindhawkMod.ps1 -Apply
 ```
 
-This removes only this local mod's Windhawk registry key and DLL. If you instead disable/remove it in the Windhawk UI, already-running MailMaster processes keep their in-memory state until you restart them.
+This removes only this local mod's Windhawk registry key and DLL. If you disable/remove it in the Windhawk UI instead, already-running MailMaster processes keep their in-memory state until restarted.
 
-## Verified behavior
+## Verified official-update survival
 
-Tested on 2026-12-24 with official, unmodified MailMaster files on disk:
+On 2026-12-24, the **previously installed, unchanged v1.0.0 hook** was tested across a real in-app official update:
 
-| File | SHA-256 while hooked process was running |
-|---|---|
-| `mastercore.dll` | `BB024C4219A97E3261DF785964CE81223D2E618B514F8EC67A53873A45C84FE2` |
-| `platforms\qwindows.dll` | `4D1EAF41136AC3FAEFB76F5CF2EFE8E7F8A11FD6A943A8B11F2F2A8BE5CFE19B` |
-| `res\themes\default.rcc` | `9AC7947331FCB9EA87306BE1582CBF51989E438B219691D149F7B45234736B14` |
+1. MailMaster `5.7.5.1011` → About → **检查新版本** showed **发现新版本 5.7.6.1003**.
+2. Clicked official **立即更新**; installer log: `DidInstall: Install success.`
+3. Clicked official **立即重启**. The updater relaunched MailMaster `5.7.6.1003` from its new version directory.
+4. Without reinstalling, editing or disabling the mod, the existing hook automatically patched the new process. No files were patched on disk.
 
-At the same time reading process memory confirmed `windows:fontengine=native`, qwindows opcode/immediate `0A`/`05`, and the `Microsoft YaHei UI` CSS padded to the original length. A Frida probe recorded **295 actual glyph draws** in one inbox frame: all DirectWrite engine type 8, all family `Microsoft YaHei UI`, weights 50/75/87 at 11–16 px, fractional positions preserved, no dedicated `DHintN`/`Mail Display` fonts. The regular inbox UI and bold unread titles rendered normally.
+Observed hook log for new main PID `15680`:
 
-More detail: [docs/VALIDATION.md](docs/VALIDATION.md).
+```text
+08:00:46.789 INIT uid main process
+08:00:48.624 MASTERCORE PATCHED ... at RVA 0x130f220 ... elapsed=1843 ms
+08:00:48.650 THEME PATCHED ... candidates=1 elapsed=1875 ms
+08:00:49.309 QWINDOWS PATCHED: directwrite mode 5 ... base=60430000 size=1236992
+```
+
+New `mastercore.dll` moved from RVA `0x1308200` to `0x130f220`; the runtime pattern search handled it without code changes. The new process's memory was read back directly: `windows:fontengine=native`, qwindows opcode/immediate `0A`/`05`, and `font-family: "Microsoft YaHei UI";` padded in place in the RCC heap buffer. Files on disk at the same time were the official updated files:
+
+| File in `5.7.6.1003` | Official SHA-256 | In memory |
+|---|---|---|
+| `mastercore.dll` (24,280,056 bytes) | `4778233335870BC609D1ED84EE3CC8CB9E104168D13232F76895E8FBB19CCBF6` | `native` |
+| `platforms\qwindows.dll` (1,219,568 bytes) | `4D1EAF41136AC3FAEFB76F5CF2EFE8E7F8A11FD6A943A8B11F2F2A8BE5CFE19B` | mode 5 |
+| `res\themes\default.rcc` (8,431,792 bytes) | `EA60E034546F80224CA52A50C70C27FF0D6497FB583500E6BB4D18B51B8808B0` | repaired CSS |
+
+Frida recorded **184 actual glyph draws** in the updated inbox view, zero errors: all DirectWrite engine type 8, all requested family `Microsoft YaHei UI`, weights 50/75/87 at 11–16 px, fractional x positions preserved, and no dedicated `DHintN`/`Mail Display` font requests. New UI layout rendered normally.
+
+### Earlier verification on 5.7.5.1011
+
+Fresh start of the pristine official 5.7.5.1011 files with v1.0.0: hook patched at RVA `0x1308200`; Frida recorded 295 type-8 glyph draws, all `Microsoft YaHei UI`, weights 50/75/87. Official disk hashes were `mastercore.dll BB024C42…C84FE2`, `qwindows.dll 4D1EAF41…CFE19B`, `default.rcc 9AC79473…4736B14` (full hashes in validation record).
+
+Full technical evidence: [docs/VALIDATION.md](docs/VALIDATION.md).
 
 ## Update behavior and limits
 
-- **Disk files are never modified.** An official update can replace `mastercore.dll`, `qwindows.dll` and `default.rcc`; there is nothing to restore or re-patch.
-- **The hook lives outside the app.** Windhawk's local mod configuration/DLL survive normal MailMaster updates.
-- **Injection is by process image name**, `mailmaster.exe`, not by installation path, version folder, parent process, or shortcut. An updater relaunching the app also gets the hook.
-- Each new process starts with a fresh official copy in memory, and the rules run again.
+- **Disk files are never modified.** Official updates replace DLLs/RCC; there is no static patch to restore or reapply.
+- **The hook lives outside the app.** Windhawk's local config/DLL are under `ProgramData`/HKLM and survived the in-app update.
+- **Injection is by process image name**, `mailmaster.exe`, not by version directory or shortcut. The updater's own relaunch into 5.7.6.1003 was hooked automatically.
+- Each fresh process starts from its official mapped image and rules run again.
 
-**Honest compatibility boundary:** this is a version-specific hook, not a promise against every future rewrite. It was tested against 5.7.5.1011. Rules use runtime signatures rather than version directories, so builds sharing the same Qt functions and theme declaration should continue to work. If NetEase upgrades Qt, obfuscates/packs the theme, or changes those branches, the affected rule logs `unsupported` and is skipped safely; a mod update would be needed. This project never downloads or executes code from the network.
+**Compatibility boundary:** verified on MailMaster 5.7.5.1011 and 5.7.6.1003 (qwindows identical). This is still a version-sensitive hook. If NetEase upgrades Qt, changes the mode-selection instructions, or obfuscates/packs the theme, the affected rule logs `unsupported` and is skipped without writing unknown memory; a mod update would then be needed. The mod performs no network access and never downloads code.
+
+## Repository layout and Windhawk metadata
+
+```text
+mods/mailmaster-font-hook.wh.cpp   canonical mod source (official upstream layout)
+docs/VALIDATION.md                 test evidence for both MailMaster versions
+scripts/build_mod.py               builds with installed Windhawk 1.7.3 toolchain
+dist/                              optional local-install ZIP for pre-catalog testing
+CHANGELOG.md, LICENSE, README.md
+```
+
+Source metadata uses the official Windhawk keys:
+
+```text
+@id            mailmaster-font-hook          unique, [a-z0-9-]
+@version       1.0.1
+@author        EastMG
+@github        https://github.com/EastMG    matches account/profile
+@license       MIT
+@include       mailmaster.exe
+@architecture  x86
+```
+
+The older `@homepage` value that pointed at the GitHub repository was removed because Windhawk defines `@homepage` as the author's website. The canonical source moved from the repository root to `mods/mailmaster-font-hook.wh.cpp` to match upstream submission layout. User-facing documentation from this file is also in the `// ==WindhawkModReadme==` block inside the `.wh.cpp`, which is what Windhawk displays.
 
 ## Build from source
 
-The source is the standard Windhawk `.wh.cpp` at the repository root. With Windhawk 1.7.3 installed in its default `C:\Program Files\Windhawk` location:
+From the repository root on Windows with Windhawk 1.7.3 installed at its default location:
 
 ```powershell
 python .\scripts\build_mod.py
 ```
 
-The script invokes Windhawk's bundled `Compiler\bin\clang++.exe` with the public v1.7.3 flags and links `Engine\1.7.3\32\windhawk.lib`; it writes `build\local@mailmaster-font-hook_1.0.0_240001.dll`. Python 3 is the only build-script dependency. Review `dist\SHA256SUMS.txt` for the published binary hashes. The Windhawk compiler may produce a different binary hash on rebuild due to build metadata; source behavior is the same.
+It uses Windhawk's bundled `Compiler\bin\clang++.exe` and `Engine\1.7.3\32\windhawk.lib`, producing `build\local@mailmaster-font-hook_1.0.1_240002.dll`. Python 3 standard library only. The local build id uses Windhawk's reserved `local@` namespace; an upstream catalog build is compiled by upstream with the public mod id. Binary hashes may differ across rebuilds due to embedded build metadata; the source behavior is unchanged. `dist\SHA256SUMS.txt` records the release artifact hashes.
 
 ## Privacy and scope
 
-- No network access, downloads, telemetry, analytics, or credential access.
-- Reads/writes only the MailMaster UI process's memory and an optional diagnostic file in `%TEMP%`.
-- No changes to MailMaster files, registry, shortcuts, Run entries, services, drivers, or scheduled tasks.
-- Windhawk remains a system-wide resident hook host, installed and managed separately by the user.
-- The bundled installer requires elevation only to write Windhawk's own protected program-data DLL and HKLM mod configuration.
+- No network access, telemetry, analytics, credential access, or remote code.
+- Reads/writes only the MailMaster UI process memory and an optional `%TEMP%\MailMasterFontHook.log`.
+- No changes to MailMaster files, shortcuts, Run entries, services, drivers, scheduled tasks, or fonts.
+- Windhawk is a system-wide resident hook host installed and managed separately by the user.
+- The local fallback installer requires admin only to write Windhawk's protected program-data DLL and HKLM configuration.
 
 ## License
 
-[MIT](LICENSE). This is an independent community project; MailMaster and Windhawk are trademarks of their respective owners. Fonts, including MiSans, are not included and remain under their own licenses.
+[MIT](LICENSE). MailMaster, MiSans and Windhawk belong to their respective owners. Fonts are not distributed here.

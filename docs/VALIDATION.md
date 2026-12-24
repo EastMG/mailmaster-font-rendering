@@ -1,6 +1,8 @@
-# Validation record — v1.0.0
+# Validation record — v1.0.0 and v1.0.1
 
-Date: 2026-12-24 (Asia/Shanghai) · Windows 10.0.26340 · Windhawk 1.7.3 · MailMaster 5.7.5.1011.
+Date: 2026-12-24 (Asia/Shanghai) · Windows 10.0.26340 · Windhawk 1.7.3.
+
+Runtime tests in sections 1–6 were performed on pristine MailMaster 5.7.5.1011 with the v1.0.0 source code. Section 7 records the real in-app official update to MailMaster 5.7.6.1003 and its successful runtime validation with the unchanged v1.0.0 binary. v1.0.1 changes submission metadata and documentation only; hook logic is unchanged.
 
 This is a technical record from the machine where the mod was developed. Paths with usernames and personal data are omitted. No screenshot, mailbox content, account data, or font binaries are part of this repository.
 
@@ -97,3 +99,92 @@ These match the separately verified mode-5 rendering setup from the earlier file
 2. Restart MailMaster normally and check `%TEMP%\MailMasterFontHook.log`.
 3. Verify the three files against the official original hashes in section 1.
 4. For deeper verification, attach Frida to the main process and inspect `QFontEngine::drawCachedGlyphs`; or use any process-memory viewer on the RVAs logged for that run.
+
+## 7. Real official-update survival test — MailMaster 5.7.6.1003
+
+The next check happened after the repo/public v1.0.0 release, with the original local Windhawk mod left installed and untouched.
+
+### Update applied through MailMaster itself
+
+1. Opened the app's **设置 → 关于** page. It showed `当前版本号：网易邮箱大师 V5.7.5.1011 (261125.135230)`.
+2. Clicked **检查新版本**. The app's own Qt update dialog (`class=ui::UpdateWindow`, separate top-level window) appeared with **发现新版本 5.7.6.1003**, release notes, and buttons **立即更新** / **暂不更新**. Its native UI Automation tree exposed both buttons as `ControlType.Button` with `InvokePattern`.
+3. Invoked **立即更新**. The app downloaded its official installer and launched:
+
+   ```text
+   mailmaster_installer.exe --silent-install --verbose-logging
+   setup.exe --install-archive=...\MAILMASTER.PACKED.7Z ... --mini_installer=...\mailmaster_installer.exe --silent-install --verbose-logging
+   ```
+
+   Downloaded installer version was `5.7.6.1003`. The app log recorded `DidInstall: Install success.` at `08:00:26`. No third-party installer or manual replacement was used.
+4. The dialog changed to **更新完成，请重新启动网易邮箱大师** with **立即重启**. Invoked that official button. The updater relaunched the app; process command lines included `--wait-for-relaunch=67528` for the transient launcher and the final UI main PID was `15680`.
+
+After update the installed files were under the new version directory `5.7.6.1003`; the root launcher was version 5.7.6.1003 with SHA-256 `A2BFD5EBDEA9945B1AFDE974A20C6A934BF4FE1A86D6F5749A5273FD754C6354`. The prior `5.7.5.1011` directory remained on disk alongside it as left by the official updater.
+
+### Existing v1.0.0 mod loaded into the new version automatically
+
+No changes were made to Windhawk configuration, source, or installed DLL. Hook log for new main PID `15680`:
+
+```text
+2026-12-24 08:00:46.789 [15680] INIT uid main process
+2026-12-24 08:00:46.789 [15680] DllNotification register status=0x0 cookie=006C2988
+2026-12-24 08:00:46.790 [15680] ThemeWatcher thread=00000204
+2026-12-24 08:00:48.624 [15680] MASTERCORE PATCHED: windows:fontengine=freetype -> native at RVA 0x130f220 (base=63490000, elapsed=1843 ms)
+2026-12-24 08:00:48.650 [15680] THEME PATCHED in-memory RCC declaration at 0359BFB5; candidates=1 elapsed=1875 ms
+2026-12-24 08:00:49.309 [15680] QWINDOWS PATCHED: directwrite mode 5 at 60490B00 (opcode) / 60490B0C (immediate); base=60430000 size=1236992
+```
+
+The `mastercore.dll` pattern moved to a different RVA and load base; scanning found exactly one original string without changes. The helper Chromium processes (`--type=...`) did not log PATCHED. A short-lived launcher process PID `70992` logged INIT but never patched; the actual UI main PID `15680` applied all three.
+
+Direct `ReadProcessMemory` from PID `15680`:
+
+```text
+mastercore base+0x130f220: windows:fontengine=native\0\0\0QT_QPA_PLATF...
+qwindows base+0x60af9: ... 74 0a ... ba 05 00 00 00 ...
+opcode=0x0a immediate=0x05
+RCC heap 0x0359BFB5: font-family: "Microsoft YaHei UI";      \r\n    outl...
+```
+
+Official new-version disk hashes while that hooked process rendered:
+
+| File in `5.7.6.1003` | Size | SHA-256 |
+|---|---:|---|
+| `mastercore.dll` | 24,280,056 | `4778233335870BC609D1ED84EE3CC8CB9E104168D13232F76895E8FBB19CCBF6` |
+| `platforms\qwindows.dll` | 1,219,568 | `4D1EAF41136AC3FAEFB76F5CF2EFE8E7F8A11FD6A943A8B11F2F2A8BE5CFE19B` |
+| `res\themes\default.rcc` | 8,431,792 | `EA60E034546F80224CA52A50C70C27FF0D6497FB583500E6BB4D18B51B8808B0` |
+
+The qwindows binary is unchanged between the two MailMaster versions. mastercore and RCC grew in the update but retained the patchable runtime structures.
+
+### Actual rendering in 5.7.6.1003
+
+A read-only Frida probe of the new UI main process recorded **184 draws, 0 errors**. All were DirectWrite engine type `8`:
+
+| Requested family | Qt weight | Pixel size | Draw records |
+|---|---:|---:|---:|
+| `Microsoft YaHei UI` | 50 | 11 | 9 |
+| `Microsoft YaHei UI` | 50 | 12 | 11 |
+| `Microsoft YaHei UI` | 50 | 13 | 96 |
+| `Microsoft YaHei UI` | 50 | 14 | 63 |
+| `Microsoft YaHei UI` | 75 | 13 | 2 |
+| `Microsoft YaHei UI` | 75 | 14 | 2 |
+| `Microsoft YaHei UI` | 87 | 16 | 1 |
+
+No `DHintN` or `Mail Display` requests. Unread `Steam` 14 px weight 75 again used fractional positions `[609, 156.484375, 622.78125, 631.921875, 644.828125, 657.328125]`; y differs from the earlier screenshot because the new UI moved the inbox list. The new sidebar/quick views UI screenshot showed normal Chinese text, bold unread rows and no crash or missing glyphs.
+
+### Conclusion
+
+The exact installed local v1.0.0 hook survived a real official in-app update from 5.7.5.1011 to 5.7.6.1003 with no configuration or binary change.
+
+### v1.0.1 rebuilt artifact audit
+
+The refactored v1.0.1 source was rebuilt with the same Windhawk 1.7.3 toolchain. Result: x86 DLL, 15,360 bytes, SHA-256 `DF760DEBF59898A5E549406158B1D53D35804CE34BA319BBFCDF7129AF77FCF9`, exports `Wh_ModInit` / `Wh_ModUninit`, imports `KERNEL32.dll` + `msvcrt.dll`.
+
+The PE `.text` section of the rebuilt v1.0.1 artifact is **byte-for-byte identical** to the actually installed/runtime-tested v1.0.0 binary:
+
+```text
+.text SHA-256 = 0ae9f6f242118368f7264413c8562cb99fa112daa998093b1eab54f4022d1675
+same .data / .eh_fram / .tls / .reloc sections as well
+```
+
+Only `.rdata` (embedded Windhawk metadata/readme/version), the PE timestamp and file hashes differ. Therefore the runtime evidence above applies to the same machine code shipped in v1.0.1; the rebuilt artifact was compile/PE-audited and not separately hot-swapped into the local Windhawk installation.
+
+The official upstream `windhawk-mods` PR validator was run on `mods/mailmaster-font-hook.wh.cpp` with author EastMG (GitHub id 49364679): **error_count=0, review_items=0**. This is the automated static validation only, not an upstream acceptance or human review.

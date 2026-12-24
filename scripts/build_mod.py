@@ -13,9 +13,9 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = ROOT / "mailmaster-font-hook.wh.cpp"
+SOURCE = ROOT / "mods" / "mailmaster-font-hook.wh.cpp"
 OUT_DIR = ROOT / "build"
-OUT = OUT_DIR / "local@mailmaster-font-hook_1.0.0_240001.dll"
+OUT = OUT_DIR / "local@mailmaster-font-hook_1.0.1_240002.dll"
 
 
 def main() -> int:
@@ -34,7 +34,7 @@ def main() -> int:
         "-DWINVER=0x0A00", "-D_WIN32_WINNT=0x0A00", "-D_WIN32_IE=0x0A00",
         "-DNTDDI_VERSION=0x0A000008", "-D__USE_MINGW_ANSI_STDIO=0", "-DWH_MOD",
         '-DWH_MOD_ID=L"local@mailmaster-font-hook"',
-        '-DWH_MOD_VERSION=L"1.0.0"',
+        '-DWH_MOD_VERSION=L"1.0.1"',
         str(lib),
         "-x", "c++", "-", "-include", "windhawk_api.h",
         "-target", "i686-w64-windows-gnu", "-Wl,--export-all-symbols",

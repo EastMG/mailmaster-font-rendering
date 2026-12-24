@@ -1,12 +1,13 @@
 // ==WindhawkMod==
 // @id              mailmaster-font-hook
 // @name            MailMaster Hinted Font Hook
-// @description     Uses the installed hinted MiSans via Qt's native DirectWrite path in MailMaster, without modifying or replacing its files.
-// @version         1.0.0
+// @description     Makes MailMaster use the installed hinted MiSans through Qt's native DirectWrite path, without modifying its files.
+// @version         1.0.1
 // @author          EastMG
 // @github          https://github.com/EastMG
-// @homepage        https://github.com/EastMG/mailmaster-font-hook
+// @license         MIT
 // @include         mailmaster.exe
+// @architecture    x86
 // @compilerOptions -lkernel32 -luser32
 // ==/WindhawkMod==
 
@@ -14,16 +15,45 @@
 /*
 # MailMaster Hinted Font Hook
 
-Load-time, memory-only rendering patch for NetEase MailMaster (32-bit Qt 5.15).
+Memory-only font rendering correction for 32-bit NetEase MailMaster on Windows.
+It makes the app use the hinted MiSans fonts that you installed system-wide,
+with DirectWrite fractional positioning and proper regular/bold face selection.
 
-* Picks Qt's native DirectWrite font engine instead of its bundled FreeType path.
-* Selects DirectWrite's NATURAL_SYMMETRIC grayscale mode in the loaded qwindows plugin.
-* Repairs the malformed stylesheet family name `Microsoft YaHei, NSimSun` to
-  `Microsoft YaHei UI` in the already-loaded RCC byte buffer.
+## What it does
 
-No file in the MailMaster installation is changed. The system must have the
-hinted MiSans replacement for Microsoft YaHei UI installed separately.
-All patches are process-local and disappear when the process exits.
+At process startup, in memory only:
+
+- switches MailMaster's Qt font engine from the bundled FreeType path to native
+  DirectWrite;
+- changes DirectWrite's antialiasing mode to `NATURAL_SYMMETRIC` (mode 5);
+- repairs the theme's malformed family string `Microsoft YaHei, NSimSun` to
+  `Microsoft YaHei UI`, preserving the original CSS weight.
+
+MailMaster's DLLs, theme resource and shortcuts are never modified. Every
+process starts from the official files; edits disappear when it exits.
+
+## Requirements
+
+- Windows 10 or 11 with Windhawk 1.7.3 or newer.
+- NetEase MailMaster 32-bit. Verified with **5.7.5.1011** and **5.7.6.1003**.
+- The system-wide hinted MiSans replacement for Microsoft YaHei UI must already
+  be installed. This mod does not install or modify fonts.
+
+## Compatibility and diagnostics
+
+The mod matches runtime signatures and validates the expected bytes before
+writing. It works on MailMaster processes launched by any method, including
+after an in-app official update. Only the UI main process is modified; Chromium
+helper processes are skipped.
+
+If a future MailMaster update changes the Qt engine branches or theme data, the
+affected patch is skipped safely and a diagnostic log is written to
+`%TEMP%\MailMasterFontHook.log`. A mod update may then be needed.
+
+There are no mod settings. After disabling or removing the mod, restart
+MailMaster to return the process to its original in-memory state.
+
+Source, design notes and validation: https://github.com/EastMG/mailmaster-font-hook
 */
 // ==/WindhawkModReadme==
 
